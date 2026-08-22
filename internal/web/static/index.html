@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Damgate — Spillway Radial Gate</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">DAMGATE</div>
+    <p class="tag">Hydroelectric spillway radial gate interlock</p>
+  </header>
+  <main>
+    <section class="panel" id="status-panel">
+      <h1>Dam status</h1>
+      <pre id="status">loading…</pre>
+    </section>
+    <section class="panel">
+      <h2>Reservoir bays</h2>
+      <div id="bays" class="bays"></div>
+    </section>
+    <section class="panel actions">
+      <h2>Controls</h2>
+      <button id="btn-refresh" type="button">Refresh</button>
+      <button id="btn-estop" type="button" class="danger">Emergency stop</button>
+      <button id="btn-clear" type="button">Clear E-stop</button>
+    </section>
+    <section class="panel">
+      <h2>Alarms</h2>
+      <ul id="alarms"></ul>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
