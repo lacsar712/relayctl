@@ -1,20 +1,20 @@
 // Package gate position aggregation for multi-leaf bays.
-package gate
+package breaker
 
 import (
 	"fmt"
 	"sync"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type BayRegistry struct {
 	mu     sync.RWMutex
-	leaves map[model.GateID]*Radial
+	leaves map[model.BreakerID]*Radial
 }
 
 func NewBayRegistry() *BayRegistry {
-	return &BayRegistry{leaves: make(map[model.GateID]*Radial)}
+	return &BayRegistry{leaves: make(map[model.BreakerID]*Radial)}
 }
 
 func (b *BayRegistry) Register(r *Radial) {
@@ -23,17 +23,17 @@ func (b *BayRegistry) Register(r *Radial) {
 	b.leaves[r.ID()] = r
 }
 
-func (b *BayRegistry) Get(id model.GateID) (*Radial, bool) {
+func (b *BayRegistry) Get(id model.BreakerID) (*Radial, bool) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	r, ok := b.leaves[id]
 	return r, ok
 }
 
-func (b *BayRegistry) AllPositions() map[model.GateID]model.GatePosition {
+func (b *BayRegistry) AllPositions() map[model.BreakerID]model.GatePosition {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	out := make(map[model.GateID]model.GatePosition, len(b.leaves))
+	out := make(map[model.BreakerID]model.GatePosition, len(b.leaves))
 	for id, leaf := range b.leaves {
 		out[id] = leaf.SnapshotPosition()
 	}

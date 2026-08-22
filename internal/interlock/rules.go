@@ -1,4 +1,4 @@
-// Package interlock evaluates pre-discharge spillway safety gates.
+// Package interlock evaluates pre-trip recloser safety gates.
 package interlock
 
 import (
@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Gates struct {
@@ -55,13 +55,13 @@ func (g *Gates) SetPowerOK(v bool) {
 	g.powerOK = v
 }
 
-func (g *Gates) SetFlushOK(v bool) {
+func (g *Gates) SetTripOK(v bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.flushOK = v
 }
 
-func (g *Gates) Evaluate(snap model.ReservoirSnapshot, deadbandM float64, flushHealthy bool) model.InterlockDecision {
+func (g *Gates) Evaluate(snap model.SetpointSnapshot, deadbandM float64, flushHealthy bool) model.InterlockDecision {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.lastEval = time.Now().UTC()
@@ -80,7 +80,7 @@ func (g *Gates) Evaluate(snap model.ReservoirSnapshot, deadbandM float64, flushH
 	if !g.servoReady {
 		d.Allowed = false
 		d.Code = "SERVO"
-		d.Reasons = append(d.Reasons, "radial gate servo not ready")
+		d.Reasons = append(d.Reasons, "circuit breaker servo not ready")
 	}
 	if g.strict && !g.trashRackClear {
 		d.Allowed = false
@@ -97,7 +97,7 @@ func (g *Gates) Evaluate(snap model.ReservoirSnapshot, deadbandM float64, flushH
 		d.Code = "FLUSH_HEALTH"
 		d.Reasons = append(d.Reasons, "flush circuit unhealthy")
 	}
-	if snap.Mode == model.DamModeEStop {
+	if snap.Mode == model.PlantModeEStop {
 		d.Allowed = false
 		d.Code = "DAM_ESTOP"
 		d.Reasons = append(d.Reasons, "dam mode estop")

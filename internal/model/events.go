@@ -3,14 +3,14 @@ package model
 
 import "fmt"
 
-// EventKind classifies spillway plant events.
+// EventKind classifies recloser plant events.
 type EventKind string
 
 const (
 	EventLevelIngest   EventKind = "level_ingest"
 	EventGateTransit   EventKind = "gate_transit"
-	EventDischarge     EventKind = "discharge"
-	EventFlush         EventKind = "flush"
+	EventDischarge     EventKind = "trip"
+	EventTrip         EventKind = "flush"
 	EventInterlockDeny EventKind = "interlock_deny"
 	EventEStop         EventKind = "estop"
 )
@@ -18,7 +18,7 @@ const (
 // JournalRecord is a structured audit entry.
 type JournalRecord struct {
 	Kind      EventKind `json:"kind"`
-	DamID     string    `json:"damId"`
+	SubstationID     string    `json:"substationId"`
 	Detail    string    `json:"detail"`
 	Timestamp string    `json:"timestamp"`
 }

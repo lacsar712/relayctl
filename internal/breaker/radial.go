@@ -1,5 +1,5 @@
-// Package gate tracks radial gate leaf position and limits.
-package gate
+// Package gate tracks circuit breaker leaf position and limits.
+package breaker
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 var (
@@ -18,20 +18,20 @@ var (
 
 type Radial struct {
 	mu         sync.RWMutex
-	id         model.GateID
+	id         model.BreakerID
 	position   model.GatePosition
 	staleAfter time.Duration
 }
 
-func NewRadial(id model.GateID, staleAfter time.Duration) *Radial {
+func NewRadial(id model.BreakerID, staleAfter time.Duration) *Radial {
 	return &Radial{
 		id: id,
-		position: model.GatePosition{GateID: id, OpenPct: 0, LimitLow: true, UpdatedAt: time.Now().UTC()},
+		position: model.GatePosition{BreakerID: id, OpenPct: 0, LimitLow: true, UpdatedAt: time.Now().UTC()},
 		staleAfter: staleAfter,
 	}
 }
 
-func (r *Radial) ID() model.GateID {
+func (r *Radial) ID() model.BreakerID {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.id

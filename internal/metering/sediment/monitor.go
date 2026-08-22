@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Monitor struct {

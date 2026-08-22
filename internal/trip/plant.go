@@ -1,5 +1,5 @@
 // Package flush drives bottom outlet sediment flush circuits.
-package flush
+package trip
 
 import (
 	"context"
@@ -8,14 +8,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 var (
-	ErrFlushStarved = errors.New("flush inventory starved")
-	ErrFlushHead    = errors.New("flush head out of band")
-	ErrFlushOutlet  = errors.New("flush outlet offline")
-	ErrFlushBlocked = errors.New("flush line blocked")
+	ErrTripStarved = errors.New("flush inventory starved")
+	ErrTripHead    = errors.New("flush head out of band")
+	ErrTripOutlet  = errors.New("flush outlet offline")
+	ErrTripBlocked = errors.New("flush line blocked")
 )
 
 type OutletState struct {
@@ -50,45 +50,45 @@ func (p *Plant) RegisterOutlet(o OutletState) {
 	p.outlets[o.ID] = &cp
 }
 
-func (p *Plant) Deliver(ctx context.Context, req model.FlushRequest) (model.FlushDelivery, error) {
+func (p *Plant) Deliver(ctx context.Context, req model.TripRequest) (model.TripDelivery, error) {
 	select {
 	case <-ctx.Done():
-		return model.FlushDelivery{}, fmt.Errorf("flush deliver cancelled: %w", ctx.Err())
+		return model.TripDelivery{}, fmt.Errorf("flush deliver cancelled: %w", ctx.Err())
 	default:
 	}
 	if req.OutletID == "" {
-		return model.FlushDelivery{}, fmt.Errorf("flush request: outlet required")
+		return model.TripDelivery{}, fmt.Errorf("flush request: outlet required")
 	}
 	if req.FlowCMS <= 0 {
-		return model.FlushDelivery{}, fmt.Errorf("flush request: flow required")
+		return model.TripDelivery{}, fmt.Errorf("flush request: flow required")
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	o, ok := p.outlets[req.OutletID]
 	if !ok {
-		return model.FlushDelivery{}, fmt.Errorf("outlet %s: %w", req.OutletID, ErrFlushOutlet)
+		return model.TripDelivery{}, fmt.Errorf("outlet %s: %w", req.OutletID, ErrTripOutlet)
 	}
 	if !o.Online {
-		return model.FlushDelivery{}, fmt.Errorf("outlet %s offline: %w", req.OutletID, ErrFlushOutlet)
+		return model.TripDelivery{}, fmt.Errorf("outlet %s offline: %w", req.OutletID, ErrTripOutlet)
 	}
 	if o.Blocked {
-		return model.FlushDelivery{}, fmt.Errorf("outlet %s blocked: %w", req.OutletID, ErrFlushBlocked)
+		return model.TripDelivery{}, fmt.Errorf("outlet %s blocked: %w", req.OutletID, ErrTripBlocked)
 	}
 	head := req.HeadM
 	if head == 0 {
 		head = o.HeadM
 	}
 	if head < p.minHeadM || head > p.maxHeadM {
-		return model.FlushDelivery{}, fmt.Errorf("outlet %s head %.2f: %w", req.OutletID, head, ErrFlushHead)
+		return model.TripDelivery{}, fmt.Errorf("outlet %s head %.2f: %w", req.OutletID, head, ErrTripHead)
 	}
 	need := req.FlowCMS * 10
 	if o.InventoryM3 < p.minInvM3 || o.InventoryM3 < need {
-		return model.FlushDelivery{}, fmt.Errorf("outlet %s inventory %.1f need %.1f: %w", req.OutletID, o.InventoryM3, need, ErrFlushStarved)
+		return model.TripDelivery{}, fmt.Errorf("outlet %s inventory %.1f need %.1f: %w", req.OutletID, o.InventoryM3, need, ErrTripStarved)
 	}
 	o.InventoryM3 -= need
 	o.LastDeliver = time.Now().UTC()
 	p.deliveries++
-	return model.FlushDelivery{
+	return model.TripDelivery{
 		OutletID: req.OutletID, FlowCMS: req.FlowCMS, Duration: 10 * time.Second, Completed: o.LastDeliver,
 	}, nil
 }
@@ -98,7 +98,7 @@ func (p *Plant) Inventory(outletID string) (float64, error) {
 	defer p.mu.Unlock()
 	o, ok := p.outlets[outletID]
 	if !ok {
-		return 0, fmt.Errorf("outlet %s: %w", outletID, ErrFlushOutlet)
+		return 0, fmt.Errorf("outlet %s: %w", outletID, ErrTripOutlet)
 	}
 	return o.InventoryM3, nil
 }
@@ -108,7 +108,7 @@ func (p *Plant) SetInventory(outletID string, m3 float64) error {
 	defer p.mu.Unlock()
 	o, ok := p.outlets[outletID]
 	if !ok {
-		return fmt.Errorf("outlet %s: %w", outletID, ErrFlushOutlet)
+		return fmt.Errorf("outlet %s: %w", outletID, ErrTripOutlet)
 	}
 	o.InventoryM3 = m3
 	return nil
@@ -126,10 +126,10 @@ func Classify(err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, ErrFlushStarved) {
+	if errors.Is(err, ErrTripStarved) {
 		return "starved"
 	}
-	if errors.Is(err, ErrFlushHead) {
+	if errors.Is(err, ErrTripHead) {
 		return "head"
 	}
 	return "unknown"

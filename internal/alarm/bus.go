@@ -1,4 +1,4 @@
-// Package alarm maintains operator-facing spillway alarms.
+// Package alarm maintains operator-facing recloser alarms.
 package alarm
 
 import (
@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Bus struct {
@@ -32,7 +32,7 @@ func (b *Bus) Raise(code, message, damID string, sev model.AlarmSeverity) model.
 		b.active[code] = existing
 		return existing
 	}
-	ev := model.AlarmEvent{Code: code, Severity: sev, Message: message, DamID: damID, RaisedAt: time.Now().UTC()}
+	ev := model.AlarmEvent{Code: code, Severity: sev, Message: message, SubstationID: damID, RaisedAt: time.Now().UTC()}
 	b.active[code] = ev
 	b.pushHistoryLocked(ev)
 	return ev
@@ -87,12 +87,12 @@ func (b *Bus) RaiseLevelImbalance(damID string, bays []model.BayID) {
 	b.Raise("LEVEL_IMBALANCE", fmt.Sprintf("crest level imbalance on bays %v", bays), damID, model.SeverityCritical)
 }
 
-func (b *Bus) RaiseFlushStarved(damID, outlet string) {
+func (b *Bus) RaiseTripStarved(damID, outlet string) {
 	b.Raise("FLUSH_STARVED", fmt.Sprintf("flush outlet %s starved", outlet), damID, model.SeverityCritical)
 }
 
 func (b *Bus) RaiseEStop(damID string) {
-	b.Raise("ESTOP", "emergency stop engaged — discharge inhibited", damID, model.SeverityCritical)
+	b.Raise("ESTOP", "emergency stop engaged — trip inhibited", damID, model.SeverityCritical)
 }
 
 func (b *Bus) RaiseSediment(damID string, ntu float64) {

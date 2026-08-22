@@ -1,5 +1,5 @@
 // Package reservoir maintains crest level book from sensor ingest.
-package reservoir
+package bay
 
 import (
 	"errors"
@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 var (
@@ -21,7 +21,7 @@ type Book struct {
 	mu        sync.RWMutex
 	damID     string
 	bays      map[model.BayID]*bayAgg
-	mode      model.DamMode
+	mode      model.PlantMode
 	setpointM float64
 	staleAfter time.Duration
 }
@@ -29,22 +29,22 @@ type Book struct {
 type bayAgg struct {
 	id        model.BayID
 	setpointM float64
-	sensors   map[model.SensorID]model.LevelSample
+	sensors   map[model.SensorID]model.CurrentSample
 	updatedAt time.Time
 }
 
 func NewBook(damID string, bayIDs []model.BayID, setpointM float64, staleAfter time.Duration) *Book {
 	b := &Book{
-		damID: damID, bays: make(map[model.BayID]*bayAgg), mode: model.DamModeStandby,
+		damID: damID, bays: make(map[model.BayID]*bayAgg), mode: model.PlantModeStandby,
 		setpointM: setpointM, staleAfter: staleAfter,
 	}
 	for _, id := range bayIDs {
-		b.bays[id] = &bayAgg{id: id, setpointM: setpointM, sensors: make(map[model.SensorID]model.LevelSample)}
+		b.bays[id] = &bayAgg{id: id, setpointM: setpointM, sensors: make(map[model.SensorID]model.CurrentSample)}
 	}
 	return b
 }
 
-func (b *Book) UpdateSensor(sample model.LevelSample) error {
+func (b *Book) UpdateSensor(sample model.CurrentSample) error {
 	if sample.Meters <= 0 || sample.Meters > 400 {
 		return fmt.Errorf("reservoir ingest: %w", ErrInvalidLevel)
 	}
@@ -62,23 +62,23 @@ func (b *Book) UpdateSensor(sample model.LevelSample) error {
 	return nil
 }
 
-func (b *Book) AllBays() map[model.BayID]model.BayLevel {
+func (b *Book) AllBays() map[model.BayID]model.BayCurrent {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	out := make(map[model.BayID]model.BayLevel, len(b.bays))
+	out := make(map[model.BayID]model.BayCurrent, len(b.bays))
 	for id, agg := range b.bays {
 		out[id] = agg.aggregate()
 	}
 	return out
 }
 
-func (b *Book) Mode() model.DamMode {
+func (b *Book) Mode() model.PlantMode {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.mode
 }
 
-func (b *Book) SetMode(m model.DamMode) {
+func (b *Book) SetMode(m model.PlantMode) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.mode = m
@@ -97,9 +97,9 @@ func (b *Book) Balanced(deadbandM float64) (bool, []model.BayID) {
 	return len(bad) == 0, bad
 }
 
-func (a *bayAgg) aggregate() model.BayLevel {
+func (a *bayAgg) aggregate() model.BayCurrent {
 	if len(a.sensors) == 0 {
-		return model.BayLevel{BayID: a.id, SetpointM: a.setpointM, UpdatedAt: a.updatedAt}
+		return model.BayCurrent{BayID: a.id, SetpointM: a.setpointM, UpdatedAt: a.updatedAt}
 	}
 	var sum, min, max float64
 	min = math.MaxFloat64
@@ -114,7 +114,7 @@ func (a *bayAgg) aggregate() model.BayLevel {
 		}
 		n++
 	}
-	return model.BayLevel{
+	return model.BayCurrent{
 		BayID: a.id, MeanM: sum / float64(n), MinM: min, MaxM: max,
 		SensorN: n, SetpointM: a.setpointM, UpdatedAt: a.updatedAt,
 	}

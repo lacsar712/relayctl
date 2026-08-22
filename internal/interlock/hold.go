@@ -1,4 +1,4 @@
-// Package interlock hold-confirm window for under-discharge watch.
+// Package interlock hold-confirm window for under-trip watch.
 package interlock
 
 import (
@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// HoldConfirm tracks an operator hold/confirm window for under-discharge checks.
+// HoldConfirm tracks an operator hold/confirm window for under-trip checks.
 type HoldConfirm struct {
 	mu       sync.Mutex
 	open     bool

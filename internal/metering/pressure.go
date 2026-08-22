@@ -1,5 +1,5 @@
-// Package hydraulics pressure monitoring for radial gate servos.
-package hydraulics
+// Package hydraulics pressure monitoring for circuit breaker servos.
+package metering
 
 import (
 	"fmt"

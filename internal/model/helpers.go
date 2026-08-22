@@ -4,7 +4,7 @@ package model
 import "math"
 
 // WithinDeadband reports whether zone mean is within setpoint deadband.
-func WithinDeadband(b BayLevel, deadbandM float64) bool {
+func WithinDeadband(b BayCurrent, deadbandM float64) bool {
 	if b.SensorN == 0 {
 		return false
 	}
@@ -12,17 +12,17 @@ func WithinDeadband(b BayLevel, deadbandM float64) bool {
 }
 
 // BalanceErrorM returns signed deviation from setpoint in meters.
-func BalanceErrorM(b BayLevel) float64 {
+func BalanceErrorM(b BayCurrent) float64 {
 	return b.MeanM - b.SetpointM
 }
 
-// CloneReservoirSnapshot returns a deep copy of a reservoir snapshot.
-func CloneReservoirSnapshot(s ReservoirSnapshot) ReservoirSnapshot {
-	out := ReservoirSnapshot{
+// CloneSetpointSnapshot returns a deep copy of a reservoir snapshot.
+func CloneSetpointSnapshot(s SetpointSnapshot) SetpointSnapshot {
+	out := SetpointSnapshot{
 		CapturedAt: s.CapturedAt,
 		Mode:       s.Mode,
-		DamID:      s.DamID,
-		Bays:       make(map[BayID]BayLevel, len(s.Bays)),
+		SubstationID:      s.SubstationID,
+		Bays:       make(map[BayID]BayCurrent, len(s.Bays)),
 	}
 	for id, b := range s.Bays {
 		out.Bays[id] = b

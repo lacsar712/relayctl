@@ -1,5 +1,5 @@
-// Package flush coordinates exclusive discharge leases with defer-safe locking.
-package flush
+// Package flush coordinates exclusive trip leases with defer-safe locking.
+package trip
 
 import (
 	"context"
@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/hoist"
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/breaker/hoist"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Coordinator struct {
@@ -27,38 +27,38 @@ func NewCoordinator(ttl time.Duration, h *hoist.Controller, flushSvc *Service, o
 	return &Coordinator{ttl: ttl, hoist: h, flush: flushSvc, outlet: outlet}
 }
 
-func (c *Coordinator) RunDischarge(ctx context.Context, cmd model.HoistCommand, flowCMS, headM float64) (model.HoistResult, error) {
+func (c *Coordinator) RunDischarge(ctx context.Context, cmd model.BreakerCommand, flowCMS, headM float64) (model.BreakerResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.holds++
 
 	if err := c.ensureLeaseLocked(cmd.OperationID, cmd.Operator, time.Now().UTC()); err != nil {
 		c.lastErr = err.Error()
-		return model.HoistResult{OperationID: cmd.OperationID, Phase: model.HoistAborted, Message: err.Error()}, err
+		return model.BreakerResult{OperationID: cmd.OperationID, Phase: model.DriverAborted, Message: err.Error()}, err
 	}
 
 	select {
 	case <-ctx.Done():
 		c.clearLeaseLocked()
 		c.lastErr = ctx.Err().Error()
-		return model.HoistResult{
-			OperationID: cmd.OperationID, Phase: model.HoistAborted, Cancelled: true,
+		return model.BreakerResult{
+			OperationID: cmd.OperationID, Phase: model.DriverAborted, Cancelled: true,
 			Message: "estop before flush", CompletedAt: time.Now().UTC(),
-		}, fmt.Errorf("discharge cancelled: %w", ctx.Err())
+		}, fmt.Errorf("trip cancelled: %w", ctx.Err())
 	default:
 	}
 
 	if c.flush != nil {
-		_, err := c.flush.EnsureDelivery(ctx, model.FlushRequest{
-			DamID: "", OutletID: c.outlet, FlowCMS: flowCMS, HeadM: headM,
+		_, err := c.flush.EnsureDelivery(ctx, model.TripRequest{
+			SubstationID: "", OutletID: c.outlet, FlowCMS: flowCMS, HeadM: headM,
 		})
 		if err != nil {
 			c.clearLeaseLocked()
 			c.lastErr = err.Error()
-			return model.HoistResult{
-				OperationID: cmd.OperationID, Phase: model.HoistAborted, Message: err.Error(),
+			return model.BreakerResult{
+				OperationID: cmd.OperationID, Phase: model.DriverAborted, Message: err.Error(),
 				CompletedAt: time.Now().UTC(),
-			}, fmt.Errorf("discharge flush precheck: %w", err)
+			}, fmt.Errorf("trip flush precheck: %w", err)
 		}
 	}
 

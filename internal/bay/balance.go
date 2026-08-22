@@ -1,16 +1,16 @@
-// Package reservoir balance helpers for spillway routing.
-package reservoir
+// Package reservoir balance helpers for recloser routing.
+package bay
 
 import (
 	"fmt"
 	"math"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 // BalanceReport summarizes crest level deviation across bays.
 type BalanceReport struct {
-	DamID       string
+	SubstationID       string
 	WithinBand  bool
 	MaxErrorM   float64
 	OffBayCount int
@@ -18,8 +18,8 @@ type BalanceReport struct {
 }
 
 // AnalyzeBalance inspects bay map against deadband.
-func AnalyzeBalance(snap model.ReservoirSnapshot, deadbandM float64) BalanceReport {
-	r := BalanceReport{DamID: snap.DamID, WithinBand: true}
+func AnalyzeBalance(snap model.SetpointSnapshot, deadbandM float64) BalanceReport {
+	r := BalanceReport{SubstationID: snap.SubstationID, WithinBand: true}
 	for id, b := range snap.Bays {
 		errM := model.BalanceErrorM(b)
 		absM := math.Abs(errM)
@@ -35,8 +35,8 @@ func AnalyzeBalance(snap model.ReservoirSnapshot, deadbandM float64) BalanceRepo
 	return r
 }
 
-// RoutingHint suggests which bay should lead discharge given imbalance.
-func RoutingHint(snap model.ReservoirSnapshot) (model.BayID, error) {
+// RoutingHint suggests which bay should lead trip given imbalance.
+func RoutingHint(snap model.SetpointSnapshot) (model.BayID, error) {
 	if len(snap.Bays) == 0 {
 		return "", fmt.Errorf("reservoir routing: no bays")
 	}
@@ -52,8 +52,8 @@ func RoutingHint(snap model.ReservoirSnapshot) (model.BayID, error) {
 }
 
 // CloneBayMap returns a deep copy of bay levels.
-func CloneBayMap(in map[model.BayID]model.BayLevel) map[model.BayID]model.BayLevel {
-	out := make(map[model.BayID]model.BayLevel, len(in))
+func CloneBayMap(in map[model.BayID]model.BayCurrent) map[model.BayID]model.BayCurrent {
+	out := make(map[model.BayID]model.BayCurrent, len(in))
 	for k, v := range in {
 		out[k] = v
 	}

@@ -1,12 +1,12 @@
-// Package hydraulics computes spillway flow and pressure envelopes.
-package hydraulics
+// Package hydraulics computes recloser flow and pressure envelopes.
+package metering
 
 import (
 	"errors"
 	"fmt"
 	"math"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 var (

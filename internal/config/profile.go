@@ -16,14 +16,14 @@ type Profile struct {
 func (p Profile) Apply(base Config) (Config, error) {
 	out := base
 	if p.Name != "" {
-		out.DamID = p.Name
+		out.SubstationID = p.Name
 	}
 	for k, v := range p.Overrides {
 		switch strings.ToLower(k) {
 		case "listenaddr":
 			out.ListenAddr = v
 		case "gateid":
-			out.GateID = v
+			out.BreakerID = v
 		case "journalpath":
 			out.JournalPath = v
 		default:

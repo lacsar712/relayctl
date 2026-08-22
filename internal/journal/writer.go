@@ -1,4 +1,4 @@
-// Package journal appends spillway operation events for post-shift review.
+// Package journal appends recloser operation events for post-shift review.
 package journal
 
 import (
@@ -12,7 +12,7 @@ import (
 type Event struct {
 	At      time.Time `json:"at"`
 	Kind    string    `json:"kind"`
-	DamID   string    `json:"damId"`
+	SubstationID   string    `json:"substationId"`
 	Payload any       `json:"payload"`
 }
 
@@ -50,7 +50,7 @@ func (w *Writer) Close() error {
 func (w *Writer) Append(kind string, payload any) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	ev := Event{At: time.Now().UTC(), Kind: kind, DamID: w.damID, Payload: payload}
+	ev := Event{At: time.Now().UTC(), Kind: kind, SubstationID: w.damID, Payload: payload}
 	b, err := json.Marshal(ev)
 	if err != nil {
 		return err

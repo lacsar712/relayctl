@@ -1,11 +1,11 @@
 // Package flush service façade with cross-package error wrapping.
-package flush
+package trip
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Service struct {
@@ -17,18 +17,18 @@ func NewService(damID string, plant *Plant) *Service {
 	return &Service{plant: plant, damID: damID}
 }
 
-func (s *Service) EnsureDelivery(ctx context.Context, req model.FlushRequest) (model.FlushDelivery, error) {
+func (s *Service) EnsureDelivery(ctx context.Context, req model.TripRequest) (model.TripDelivery, error) {
 	select {
 	case <-ctx.Done():
-		return model.FlushDelivery{}, fmt.Errorf("flush service cancelled: %w", ctx.Err())
+		return model.TripDelivery{}, fmt.Errorf("flush service cancelled: %w", ctx.Err())
 	default:
 	}
-	if req.DamID == "" {
-		req.DamID = s.damID
+	if req.SubstationID == "" {
+		req.SubstationID = s.damID
 	}
 	d, err := s.plant.Deliver(ctx, req)
 	if err != nil {
-		return model.FlushDelivery{}, fmt.Errorf("flush service dam=%s: %w", s.damID, err)
+		return model.TripDelivery{}, fmt.Errorf("flush service dam=%s: %w", s.damID, err)
 	}
 	return d, nil
 }

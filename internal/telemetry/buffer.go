@@ -1,11 +1,11 @@
-// Package telemetry buffers spillway time-series points for dashboards.
+// Package telemetry buffers recloser time-series points for dashboards.
 package telemetry
 
 import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Buffer struct {
@@ -63,16 +63,16 @@ func (b *Buffer) Seq() uint64 {
 	return b.seq
 }
 
-func (b *Buffer) RecordReservoir(snap model.ReservoirSnapshot) {
+func (b *Buffer) RecordSetpoint(snap model.SetpointSnapshot) {
 	for id, bay := range snap.Bays {
 		tags := map[string]string{"bay": string(id)}
-		b.Record("reservoir.mean_m", bay.MeanM, tags)
-		b.Record("reservoir.setpoint_m", bay.SetpointM, tags)
-		b.Record("reservoir.error_m", model.BalanceErrorM(bay), tags)
+		b.Record("bay.mean_m", bay.MeanM, tags)
+		b.Record("bay.setpoint_m", bay.SetpointM, tags)
+		b.Record("bay.error_m", model.BalanceErrorM(bay), tags)
 	}
 }
 
-func (b *Buffer) RecordDischarge(res model.HoistResult) {
+func (b *Buffer) RecordDischarge(res model.BreakerResult) {
 	v := 0.0
 	if res.Emitted {
 		v = 1

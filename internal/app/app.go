@@ -1,4 +1,4 @@
-﻿// Package app wires damgate spillway subsystems into an operable controller.
+// Package app wires relayctl recloser subsystems into an operable controller.
 package app
 
 import (
@@ -8,41 +8,41 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/alarm"
-	"github.com/lacsar712/damgate/internal/api"
-	"github.com/lacsar712/damgate/internal/clock"
-	"github.com/lacsar712/damgate/internal/config"
-	"github.com/lacsar712/damgate/internal/flush"
-	"github.com/lacsar712/damgate/internal/fsm"
-	"github.com/lacsar712/damgate/internal/gate"
-	"github.com/lacsar712/damgate/internal/hoist"
-	"github.com/lacsar712/damgate/internal/hydraulics"
-	"github.com/lacsar712/damgate/internal/interlock"
-	"github.com/lacsar712/damgate/internal/model"
-	"github.com/lacsar712/damgate/internal/reservoir"
-	"github.com/lacsar712/damgate/internal/sediment"
-	"github.com/lacsar712/damgate/internal/spillway"
-	"github.com/lacsar712/damgate/internal/store"
-	"github.com/lacsar712/damgate/internal/telemetry"
+	"github.com/lacsar712/relayctl/internal/alarm"
+	"github.com/lacsar712/relayctl/internal/api"
+	"github.com/lacsar712/relayctl/internal/clock"
+	"github.com/lacsar712/relayctl/internal/config"
+	"github.com/lacsar712/relayctl/internal/trip"
+	"github.com/lacsar712/relayctl/internal/fsm"
+	"github.com/lacsar712/relayctl/internal/breaker"
+	"github.com/lacsar712/relayctl/internal/breaker/hoist"
+	"github.com/lacsar712/relayctl/internal/metering"
+	"github.com/lacsar712/relayctl/internal/interlock"
+	"github.com/lacsar712/relayctl/internal/model"
+	"github.com/lacsar712/relayctl/internal/bay"
+	"github.com/lacsar712/relayctl/internal/metering/sediment"
+	"github.com/lacsar712/relayctl/internal/recloser"
+	"github.com/lacsar712/relayctl/internal/store"
+	"github.com/lacsar712/relayctl/internal/telemetry"
 )
 
 type App struct {
 	cfg        config.Config
-	book       *reservoir.Book
-	store      *store.ReservoirStore
-	flushPlant *flush.Plant
-	flushSvc   *flush.Service
+	book       *bay.Book
+	store      *store.SetpointStore
+	flushPlant *trip.Plant
+	flushSvc   *trip.Service
 	emitter    *hoist.CountingEmitter
 	hoist      *hoist.Controller
 	gateFSM    *fsm.Machine
-	radial     *gate.Radial
-	weir       *spillway.WeirBank
+	radial     *breaker.Radial
+	weir       *recloser.WeirBank
 	gates      *interlock.Gates
-	coord      *flush.Coordinator
+	coord      *trip.Coordinator
 	alarms     *alarm.Bus
 	telem      *telemetry.Buffer
 	sediment   *sediment.Monitor
-	pressure   *hydraulics.PressureBank
+	pressure   *metering.PressureBank
 	clk        clock.Clock
 	aux        *AuxPlant
 	hold       *interlock.HoldConfirm
@@ -57,25 +57,26 @@ func New(cfg config.Config) (*App, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	book := reservoir.NewBook(cfg.DamID, cfg.BayList(), cfg.DefaultSetpointM, cfg.SensorStaleAfter)
-	st := store.NewReservoirStore(cfg.DamID)
-	plant := flush.NewPlant(cfg.FlushMinInventoryM3, cfg.FlushMinHeadM, cfg.FlushMaxHeadM)
-	plant.RegisterOutlet(flush.OutletState{ID: "outlet-1", InventoryM3: 2000, HeadM: 15, Online: true})
-	flushSvc := flush.NewService(cfg.DamID, plant)
+	book := bay.NewBook(cfg.SubstationID, cfg.BayList(), cfg.DefaultPickupA, cfg.SensorStaleAfter)
+	st := store.NewSetpointStore(cfg.SubstationID)
+	plant := trip.NewPlant(cfg.TripMinInventoryM3, cfg.TripMinHeadM, cfg.TripMaxHeadM)
+	plant.RegisterOutlet(trip.OutletState{ID: "outlet-1", InventoryM3: 2000, HeadM: 15, Online: true})
+	flushSvc := trip.NewService(cfg.SubstationID, plant)
 	em := hoist.NewCountingEmitter(0)
 	h := hoist.NewController(em, cfg.HoistMaxKN, cfg.HoistMaxRateMMPerS)
-	gateFSM := fsm.NewMachine(model.GateID(cfg.GateID), em)
-	radial := gate.NewRadial(model.GateID(cfg.GateID), cfg.SensorStaleAfter)
-	weir := spillway.NewWeirBank()
+	gateFSM := fsm.NewMachine(model.BreakerID(cfg.BreakerID), em)
+	radial := breaker.NewRadial(model.BreakerID(cfg.BreakerID), cfg.SensorStaleAfter)
+	weir := recloser.NewWeirBank()
 	for _, bay := range cfg.BayList() {
-		ch := spillway.NewChannel(bay, cfg.DefaultSetpointM, cfg.MaxDischargeCMS/float64(len(cfg.BayIDs)))
+		ch := recloser.NewChannel(bay, cfg.DefaultPickupA, cfg.MaxLoadMW/float64(len(cfg.BayIDs)))
 		weir.Register(ch)
 	}
 	gates := interlock.NewGates(cfg.InterlockStrict)
-	coord := flush.NewCoordinator(cfg.OperationLeaseTTL, h, flushSvc, "outlet-1")
+	gateFSM.SetEStopCheck(gates.EStop) // hoist emission refuses while e-stop latched
+	coord := trip.NewCoordinator(cfg.OperationLeaseTTL, h, flushSvc, "outlet-1")
 	root, cancel := context.WithCancel(context.Background())
 	clk := clock.Factory(cfg.UseProcessClock, time.Now().UTC())
-	aux, err := InitAux(cfg.DamID, cfg.JournalPath)
+	aux, err := InitAux(cfg.SubstationID, cfg.JournalPath)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func New(cfg config.Config) (*App, error) {
 		gates: gates, coord: coord, alarms: alarm.NewBus(cfg.AlarmCapacity),
 		telem: telemetry.NewBuffer(cfg.TelemetryBuffer),
 		sediment: sediment.NewMonitor("outlet-1", cfg.SedimentAlertNTU),
-		pressure: hydraulics.NewPressureBank(), clk: clk, aux: aux,
+		pressure: metering.NewPressureBank(), clk: clk, aux: aux,
 		hold: &interlock.HoldConfirm{}, rootCtx: root, cancel: cancel,
 	}, nil
 }
@@ -105,9 +106,9 @@ func (a *App) AttachHTTP(static http.Handler) http.Handler {
 func (a *App) SeedSensors(now time.Time) error {
 	for _, bay := range a.cfg.BayList() {
 		for i := 0; i < a.cfg.SensorPerBay; i++ {
-			sample := model.LevelSample{
+			sample := model.CurrentSample{
 				BayID: bay, SensorID: model.SensorID(fmt.Sprintf("%s-s%d", bay, i+1)),
-				Meters: a.cfg.DefaultSetpointM + float64(i)*0.01, Quality: 0.98, At: now, Source: "seed",
+				Meters: a.cfg.DefaultPickupA + float64(i)*0.01, Quality: 0.98, At: now, Source: "seed",
 			}
 			if err := a.IngestLevel(sample); err != nil {
 				return err
@@ -117,17 +118,17 @@ func (a *App) SeedSensors(now time.Time) error {
 	return a.pressure.SetPort("servo-a", 2100, now)
 }
 
-func (a *App) IngestLevel(sample model.LevelSample) error {
+func (a *App) IngestLevel(sample model.CurrentSample) error {
 	if err := a.book.UpdateSensor(sample); err != nil {
 		return fmt.Errorf("app ingest level: %w", err)
 	}
 	bays := a.book.AllBays()
 	a.store.ReplaceAll(bays, a.book.Mode())
 	snap := a.store.Snapshot(a.clk.Now())
-	a.telem.RecordReservoir(snap)
-	ok, bad := a.book.Balanced(a.cfg.LevelDeadbandM)
+	a.telem.RecordSetpoint(snap)
+	ok, bad := a.book.Balanced(a.cfg.CurrentDeadbandA)
 	if !ok {
-		a.alarms.RaiseLevelImbalance(a.cfg.DamID, bad)
+		a.alarms.RaiseLevelImbalance(a.cfg.SubstationID, bad)
 	} else {
 		_ = a.alarms.Clear("LEVEL_IMBALANCE")
 	}
@@ -137,22 +138,22 @@ func (a *App) IngestLevel(sample model.LevelSample) error {
 	return nil
 }
 
-func (a *App) Status() model.DamStatus {
+func (a *App) Status() model.PlantStatus {
 	now := a.clk.Now()
-	snap := a.ReservoirSnapshot()
+	snap := a.SetpointSnapshot()
 	a.mu.Lock()
 	flow := a.flowCMS
 	a.mu.Unlock()
-	return model.DamStatus{
-		DamID: a.cfg.DamID, Mode: a.book.Mode(), Reservoir: snap,
-		GatePhase: a.gateFSM.Phase(), HoistPhase: a.hoist.Phase(),
-		FlushHealthy: a.flushSvc.Healthy("outlet-1"),
+	return model.PlantStatus{
+		SubstationID: a.cfg.SubstationID, Mode: a.book.Mode(), Setpoint: snap,
+		BreakerPhase: a.gateFSM.Phase(), DriverPhase: a.hoist.Phase(),
+		TripHealthy: a.flushSvc.Healthy("outlet-1"),
 		InterlockOK:  a.gates.LastDecision().Allowed || a.gates.LastDecision().Code == "",
-		ActiveAlarms: a.alarms.ActiveCount(), DischargeCMS: flow, UpdatedAt: now,
+		ActiveAlarms: a.alarms.ActiveCount(), LoadMW: flow, UpdatedAt: now,
 	}
 }
 
-func (a *App) ReservoirSnapshot() model.ReservoirSnapshot {
+func (a *App) SetpointSnapshot() model.SetpointSnapshot {
 	return a.store.Snapshot(a.clk.Now())
 }
 
@@ -162,9 +163,9 @@ func (a *App) Telemetry(n int) []model.TelemetryPoint { return a.telem.Recent(n)
 
 func (a *App) EmergencyStop() error {
 	a.gates.SetEStop(true)
-	a.book.SetMode(model.DamModeEStop)
+	a.book.SetMode(model.PlantModeEStop)
 	a.hoist.Abort()
-	a.alarms.RaiseEStop(a.cfg.DamID)
+	a.alarms.RaiseEStop(a.cfg.SubstationID)
 	a.cancel()
 	if a.aux != nil && a.aux.Journal != nil {
 		_ = a.aux.Journal.Append(string(model.EventEStop), "engaged")
@@ -174,7 +175,7 @@ func (a *App) EmergencyStop() error {
 
 func (a *App) ClearEmergencyStop() error {
 	a.gates.SetEStop(false)
-	a.book.SetMode(model.DamModeStandby)
+	a.book.SetMode(model.PlantModeStandby)
 	a.hoist.Idle()
 	_ = a.alarms.Clear("ESTOP")
 	a.mu.Lock()
@@ -189,42 +190,42 @@ func (a *App) activeCtx() context.Context {
 	return a.rootCtx
 }
 
-func (a *App) RequestDischarge(cmd model.HoistCommand, flowCMS, headM float64) (model.HoistResult, error) {
+func (a *App) RequestDischarge(cmd model.BreakerCommand, flowCMS, headM float64) (model.BreakerResult, error) {
 	if cmd.IssuedAt.IsZero() {
 		cmd.IssuedAt = a.clk.Now()
 	}
 	if err := a.EnsureServoReady(1800); err != nil {
-		return model.HoistResult{
-			OperationID: cmd.OperationID, Phase: model.HoistAborted,
-			Message: hydraulics.Classify(err), CompletedAt: a.clk.Now(),
+		return model.BreakerResult{
+			OperationID: cmd.OperationID, Phase: model.DriverAborted,
+			Message: metering.Classify(err), CompletedAt: a.clk.Now(),
 		}, err
 	}
-	snap := a.ReservoirSnapshot()
+	snap := a.SetpointSnapshot()
 	flushOK := a.flushSvc.Healthy("outlet-1")
-	decision := a.gates.Evaluate(snap, a.cfg.LevelDeadbandM, flushOK)
+	decision := a.gates.Evaluate(snap, a.cfg.CurrentDeadbandA, flushOK)
 	if !decision.Allowed {
-		a.alarms.Raise("INTERLOCK", fmt.Sprintf("%s: %v", decision.Code, decision.Reasons), a.cfg.DamID, model.SeverityCritical)
+		a.alarms.Raise("INTERLOCK", fmt.Sprintf("%s: %v", decision.Code, decision.Reasons), a.cfg.SubstationID, model.SeverityCritical)
 		if a.aux != nil && a.aux.Journal != nil {
 			_ = a.aux.Journal.Append(string(model.EventInterlockDeny), decision)
 		}
-		return model.HoistResult{
-			OperationID: cmd.OperationID, Phase: model.HoistAborted, Message: decision.Code,
+		return model.BreakerResult{
+			OperationID: cmd.OperationID, Phase: model.DriverAborted, Message: decision.Code,
 			CompletedAt: a.clk.Now(),
 		}, fmt.Errorf("interlock denied: %s", decision.Code)
 	}
-	if err := hydraulics.ValidateDischarge(flowCMS, a.cfg.MaxDischargeCMS); err != nil {
-		return model.HoistResult{
-			OperationID: cmd.OperationID, Phase: model.HoistAborted, Message: hydraulics.Classify(err),
+	if err := metering.ValidateDischarge(flowCMS, a.cfg.MaxLoadMW); err != nil {
+		return model.BreakerResult{
+			OperationID: cmd.OperationID, Phase: model.DriverAborted, Message: metering.Classify(err),
 			CompletedAt: a.clk.Now(),
-		}, fmt.Errorf("discharge validate: %w", err)
+		}, fmt.Errorf("trip validate: %w", err)
 	}
-	a.book.SetMode(model.DamModeDischarge)
+	a.book.SetMode(model.PlantModeDischarge)
 	ctx := a.activeCtx()
 	res, err := a.coord.RunDischarge(ctx, cmd, flowCMS, headM)
 	a.telem.RecordDischarge(res)
 	if err != nil {
-		if flush.Classify(err) == "starved" {
-			a.alarms.RaiseFlushStarved(a.cfg.DamID, "outlet-1")
+		if trip.Classify(err) == "starved" {
+			a.alarms.RaiseTripStarved(a.cfg.SubstationID, "outlet-1")
 		}
 		return res, err
 	}
@@ -239,11 +240,11 @@ func (a *App) RequestDischarge(cmd model.HoistCommand, flowCMS, headM float64) (
 	return res, nil
 }
 
-func (a *App) GateTransition(req model.GateTransitionRequest) (model.GateTransitionResult, error) {
+func (a *App) BreakerTransition(req model.BreakerTransitionRequest) (model.BreakerTransitionResult, error) {
 	if req.At.IsZero() {
 		req.At = a.clk.Now()
 	}
-	a.book.SetMode(model.DamModeHold)
+	a.book.SetMode(model.PlantModeHold)
 	res, err := a.gateFSM.Transition(a.activeCtx(), req)
 	if err == nil && res.Accepted {
 		pct := gateOpenPctForPhase(res.Phase)
@@ -255,15 +256,15 @@ func (a *App) GateTransition(req model.GateTransitionRequest) (model.GateTransit
 	return res, err
 }
 
-func gateOpenPctForPhase(p model.GatePhase) float64 {
+func gateOpenPctForPhase(p model.BreakerPhase) float64 {
 	switch p {
-	case model.GateClosed:
+	case model.BreakerClosed:
 		return 0
-	case model.GateOpening:
+	case model.BreakerOpening:
 		return 40
-	case model.GateOpen:
+	case model.BreakerOpen:
 		return 100
-	case model.GateClosing:
+	case model.BreakerClosing:
 		return 60
 	default:
 		return 0
@@ -271,18 +272,18 @@ func gateOpenPctForPhase(p model.GatePhase) float64 {
 }
 
 func (a *App) EmitterCount() int64 { return a.emitter.Count() }
-func (a *App) FlushPlant() *flush.Plant { return a.flushPlant }
-func (a *App) FlushService() *flush.Service { return a.flushSvc }
-func (a *App) Coordinator() *flush.Coordinator { return a.coord }
-func (a *App) Book() *reservoir.Book { return a.book }
+func (a *App) TripPlant() *trip.Plant { return a.flushPlant }
+func (a *App) TripService() *trip.Service { return a.flushSvc }
+func (a *App) Coordinator() *trip.Coordinator { return a.coord }
+func (a *App) Book() *bay.Book { return a.book }
 func (a *App) Gates() *interlock.Gates { return a.gates }
 func (a *App) GateMachine() *fsm.Machine { return a.gateFSM }
-func (a *App) Weir() *spillway.WeirBank { return a.weir }
+func (a *App) Weir() *recloser.WeirBank { return a.weir }
 func (a *App) SyncStoreFromBook() { a.store.ReplaceAll(a.book.AllBays(), a.book.Mode()) }
 func (a *App) IngestSediment(ntu float64) {
 	r := a.sediment.Ingest(ntu, a.clk.Now())
 	if r.Alert {
-		a.alarms.RaiseSediment(a.cfg.DamID, ntu)
+		a.alarms.RaiseSediment(a.cfg.SubstationID, ntu)
 	}
 }
 func (a *App) ProcessClock() clock.Clock { return a.clk }
@@ -298,7 +299,7 @@ func (a *App) EnsureServoReady(minKPa float64) error {
 	return nil
 }
 
-// OpenHoldConfirm starts the under-discharge confirm window on the process clock.
+// OpenHoldConfirm starts the under-trip confirm window on the process clock.
 func (a *App) OpenHoldConfirm() {
 	a.hold.Open(a.clk.Now(), a.cfg.HoldOpenWindow)
 }

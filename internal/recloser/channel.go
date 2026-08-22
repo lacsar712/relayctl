@@ -1,5 +1,5 @@
-// Package spillway models crest weir discharge channels.
-package spillway
+// Package recloser models crest weir trip channels.
+package recloser
 
 import (
 	"context"
@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 var (
-	ErrChannelClosed = errors.New("spillway: channel closed")
-	ErrHeadTooLow    = errors.New("spillway: head too low")
+	ErrChannelClosed = errors.New("recloser: channel closed")
+	ErrHeadTooLow    = errors.New("recloser: head too low")
 )
 
 type Channel struct {
@@ -32,7 +32,7 @@ func NewChannel(bay model.BayID, crestM, maxCMS float64) *Channel {
 
 func (c *Channel) SetOpenPct(pct float64) error {
 	if pct < 0 || pct > 100 {
-		return fmt.Errorf("spillway channel: invalid open pct")
+		return fmt.Errorf("recloser channel: invalid open pct")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -43,13 +43,13 @@ func (c *Channel) SetOpenPct(pct float64) error {
 // ApplyOpenSequence raises open percentage in ordered steps, honoring cancel between steps.
 func (c *Channel) ApplyOpenSequence(ctx context.Context, steps []float64) error {
 	if len(steps) == 0 {
-		return fmt.Errorf("spillway channel: empty open sequence")
+		return fmt.Errorf("recloser channel: empty open sequence")
 	}
 	for i, pct := range steps {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
-				return fmt.Errorf("spillway open sequence cancelled at step %d: %w", i, ctx.Err())
+				return fmt.Errorf("recloser open sequence cancelled at step %d: %w", i, ctx.Err())
 			default:
 			}
 		}
@@ -68,12 +68,12 @@ func (c *Channel) OpenPct() float64 {
 
 func (c *Channel) EstimateFlow(headM float64, at time.Time) (model.SpillwayReading, error) {
 	if headM <= 0 {
-		return model.SpillwayReading{}, fmt.Errorf("spillway estimate: %w", ErrHeadTooLow)
+		return model.SpillwayReading{}, fmt.Errorf("recloser estimate: %w", ErrHeadTooLow)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.openPct <= 0 {
-		return model.SpillwayReading{}, fmt.Errorf("spillway estimate: %w", ErrChannelClosed)
+		return model.SpillwayReading{}, fmt.Errorf("recloser estimate: %w", ErrChannelClosed)
 	}
 	// Broad-crested weir approximation (m^3/s)
 	coef := 1.84 * (c.openPct / 100.0)

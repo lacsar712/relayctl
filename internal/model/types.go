@@ -1,52 +1,52 @@
-// Package model holds shared hydroelectric spillway gate domain types.
+// Package model holds shared hydroelectric recloser gate domain types.
 package model
 
 import "time"
 
-// BayID identifies a spillway bay.
+// BayID identifies a recloser bay.
 type BayID string
 
 // SensorID identifies a reservoir level transducer.
 type SensorID string
 
-// GateID identifies a radial gate leaf.
-type GateID string
+// BreakerID identifies a circuit breaker leaf.
+type BreakerID string
 
 // OperationID identifies a hoist/flush command cycle.
 type OperationID string
 
-// DamMode is the operating mode of the spillway plant.
-type DamMode string
+// PlantMode is the operating mode of the recloser plant.
+type PlantMode string
 
 const (
-	DamModeStandby   DamMode = "standby"
-	DamModeDischarge DamMode = "discharge"
-	DamModeFlush     DamMode = "flush"
-	DamModeHold      DamMode = "hold"
-	DamModeEStop     DamMode = "estop"
+	PlantModeStandby   PlantMode = "standby"
+	PlantModeDischarge PlantMode = "trip"
+	PlantModeTrip     PlantMode = "flush"
+	PlantModeHold      PlantMode = "hold"
+	PlantModeEStop     PlantMode = "estop"
 )
 
-// GatePhase is the radial gate finite-state machine phase.
-type GatePhase string
+// BreakerPhase is the circuit breaker finite-state machine phase.
+type BreakerPhase string
 
 const (
-	GateClosed   GatePhase = "closed"
-	GateOpening  GatePhase = "opening"
-	GateOpen     GatePhase = "open"
-	GateClosing  GatePhase = "closing"
-	GateFault    GatePhase = "fault"
-	GateIdle     GatePhase = "idle"
+	BreakerClosed   BreakerPhase = "closed"
+	BreakerOpening  BreakerPhase = "opening"
+	BreakerOpen     BreakerPhase = "open"
+	BreakerClosing  BreakerPhase = "closing"
+	BreakerFault    BreakerPhase = "fault"
+	BreakerIdle     BreakerPhase = "idle"
 )
 
-// HoistPhase tracks hydraulic hoist group lifecycle.
-type HoistPhase string
+// DriverPhase tracks hydraulic hoist group lifecycle.
+type DriverPhase string
 
 const (
-	HoistIdle      HoistPhase = "idle"
-	HoistArming    HoistPhase = "arming"
-	HoistLifting   HoistPhase = "lifting"
-	HoistHolding   HoistPhase = "holding"
-	HoistAborted   HoistPhase = "aborted"
+	DriverIdle      DriverPhase = "idle"
+	DriverArming    DriverPhase = "arming"
+	DriverClosing   DriverPhase = "lifting"
+	DriverOpening   DriverPhase = "holding"
+	DriverAborted   DriverPhase = "aborted"
 )
 
 // AlarmSeverity classifies operator-facing alarms.
@@ -58,8 +58,8 @@ const (
 	SeverityCritical AlarmSeverity = "critical"
 )
 
-// LevelSample is one reservoir crest level reading.
-type LevelSample struct {
+// CurrentSample is one reservoir crest level reading.
+type CurrentSample struct {
 	BayID    BayID     `json:"bayId"`
 	SensorID SensorID  `json:"sensorId"`
 	Meters   float64   `json:"meters"`
@@ -68,8 +68,8 @@ type LevelSample struct {
 	Source   string    `json:"source"`
 }
 
-// BayLevel aggregates sensors into a bay setpoint view.
-type BayLevel struct {
+// BayCurrent aggregates sensors into a bay setpoint view.
+type BayCurrent struct {
 	BayID        BayID     `json:"bayId"`
 	MeanM        float64   `json:"meanM"`
 	MinM         float64   `json:"minM"`
@@ -79,16 +79,16 @@ type BayLevel struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
-// ReservoirSnapshot is a deep-copied view of all bay levels.
-type ReservoirSnapshot struct {
-	Bays       map[BayID]BayLevel `json:"bays"`
+// SetpointSnapshot is a deep-copied view of all bay levels.
+type SetpointSnapshot struct {
+	Bays       map[BayID]BayCurrent `json:"bays"`
 	CapturedAt time.Time          `json:"capturedAt"`
-	Mode       DamMode            `json:"mode"`
-	DamID      string             `json:"damId"`
+	Mode       PlantMode            `json:"mode"`
+	SubstationID      string             `json:"substationId"`
 }
 
-// HoistCommand is a request to apply lift force / stroke.
-type HoistCommand struct {
+// BreakerCommand is a request to apply lift force / stroke.
+type BreakerCommand struct {
 	OperationID OperationID `json:"operationId"`
 	TargetKN    float64     `json:"targetKN"`
 	StrokeMM    float64     `json:"strokeMM"`
@@ -97,10 +97,10 @@ type HoistCommand struct {
 	Operator    string      `json:"operator"`
 }
 
-// HoistResult records whether a hoist side effect was emitted.
-type HoistResult struct {
+// BreakerResult records whether a hoist side effect was emitted.
+type BreakerResult struct {
 	OperationID OperationID `json:"operationId"`
-	Phase       HoistPhase  `json:"phase"`
+	Phase       DriverPhase  `json:"phase"`
 	AppliedKN   float64     `json:"appliedKN"`
 	Emitted     bool        `json:"emitted"`
 	Cancelled   bool        `json:"cancelled"`
@@ -108,49 +108,49 @@ type HoistResult struct {
 	CompletedAt time.Time   `json:"completedAt"`
 }
 
-// FlushRequest asks the bottom outlet for sediment flush delivery.
-type FlushRequest struct {
-	DamID     string  `json:"damId"`
+// TripRequest asks the bottom outlet for sediment flush delivery.
+type TripRequest struct {
+	SubstationID     string  `json:"substationId"`
 	FlowCMS   float64 `json:"flowCms"`
 	HeadM     float64 `json:"headM"`
 	OutletID  string  `json:"outletId"`
 	Priority  int     `json:"priority"`
 }
 
-// FlushDelivery is a successful flush pump cycle outcome.
-type FlushDelivery struct {
+// TripDelivery is a successful flush pump cycle outcome.
+type TripDelivery struct {
 	OutletID  string    `json:"outletId"`
 	FlowCMS   float64   `json:"flowCms"`
 	Duration  time.Duration `json:"duration"`
 	Completed time.Time `json:"completed"`
 }
 
-// GateTransitionRequest is an FSM transition request.
-type GateTransitionRequest struct {
-	GateID   GateID    `json:"gateId"`
-	From     GatePhase `json:"from"`
-	To       GatePhase `json:"to"`
+// BreakerTransitionRequest is an FSM transition request.
+type BreakerTransitionRequest struct {
+	BreakerID   BreakerID    `json:"gateId"`
+	From     BreakerPhase `json:"from"`
+	To       BreakerPhase `json:"to"`
 	Operator string    `json:"operator"`
 	At       time.Time `json:"at"`
 }
 
-// GateTransitionResult records FSM outcome.
-type GateTransitionResult struct {
-	GateID        GateID    `json:"gateId"`
-	Phase         GatePhase `json:"phase"`
+// BreakerTransitionResult records FSM outcome.
+type BreakerTransitionResult struct {
+	BreakerID        BreakerID    `json:"gateId"`
+	Phase         BreakerPhase `json:"phase"`
 	Accepted      bool      `json:"accepted"`
 	HoistEmitted  bool      `json:"hoistEmitted"`
 	Reason        string    `json:"reason"`
 }
 
-// InterlockDecision is the outcome of spillway safety evaluation.
+// InterlockDecision is the outcome of recloser safety evaluation.
 type InterlockDecision struct {
 	Allowed bool     `json:"allowed"`
 	Code    string   `json:"code"`
 	Reasons []string `json:"reasons"`
 }
 
-// OperationLease tracks exclusive discharge cycle ownership.
+// OperationLease tracks exclusive trip cycle ownership.
 type OperationLease struct {
 	OperationID OperationID `json:"operationId"`
 	Holder      string      `json:"holder"`
@@ -162,7 +162,7 @@ type OperationLease struct {
 type AlarmEvent struct {
 	Code      string        `json:"code"`
 	Message   string        `json:"message"`
-	DamID     string        `json:"damId"`
+	SubstationID     string        `json:"substationId"`
 	Severity  AlarmSeverity `json:"severity"`
 	RaisedAt  time.Time     `json:"raisedAt"`
 	ClearedAt *time.Time    `json:"clearedAt,omitempty"`
@@ -176,17 +176,17 @@ type TelemetryPoint struct {
 	Tags   map[string]string `json:"tags,omitempty"`
 }
 
-// DamStatus is the operator-facing plant summary.
-type DamStatus struct {
-	DamID        string            `json:"damId"`
-	Mode         DamMode           `json:"mode"`
-	Reservoir    ReservoirSnapshot `json:"reservoir"`
-	GatePhase    GatePhase         `json:"gatePhase"`
-	HoistPhase   HoistPhase        `json:"hoistPhase"`
-	FlushHealthy bool              `json:"flushHealthy"`
+// PlantStatus is the operator-facing plant summary.
+type PlantStatus struct {
+	SubstationID        string            `json:"substationId"`
+	Mode         PlantMode           `json:"mode"`
+	Setpoint    SetpointSnapshot `json:"reservoir"`
+	BreakerPhase    BreakerPhase         `json:"gatePhase"`
+	DriverPhase   DriverPhase        `json:"hoistPhase"`
+	TripHealthy bool              `json:"flushHealthy"`
 	InterlockOK  bool              `json:"interlockOk"`
 	ActiveAlarms int               `json:"activeAlarms"`
-	DischargeCMS float64           `json:"dischargeCms"`
+	LoadMW float64           `json:"tripCms"`
 	UpdatedAt    time.Time         `json:"updatedAt"`
 }
 
@@ -206,9 +206,9 @@ type SedimentReport struct {
 	Alert      bool      `json:"alert"`
 }
 
-// GatePosition is radial gate opening percentage.
+// GatePosition is circuit breaker opening percentage.
 type GatePosition struct {
-	GateID     GateID    `json:"gateId"`
+	BreakerID     BreakerID    `json:"gateId"`
 	OpenPct    float64   `json:"openPct"`
 	LimitLow   bool      `json:"limitLow"`
 	LimitHigh  bool      `json:"limitHigh"`

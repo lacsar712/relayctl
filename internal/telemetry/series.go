@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type Series struct {

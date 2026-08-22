@@ -1,11 +1,11 @@
-// Package spillway weir rating curve utilities.
-package spillway
+// Package recloser weir rating curve utilities.
+package recloser
 
 import (
 	"fmt"
 	"sync"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type WeirBank struct {
@@ -52,7 +52,7 @@ func (w *WeirBank) ChannelForBay(id model.BayID) (*Channel, error) {
 	defer w.mu.RUnlock()
 	ch, ok := w.channels[id]
 	if !ok {
-		return nil, fmt.Errorf("spillway: bay %s not registered", id)
+		return nil, fmt.Errorf("recloser: bay %s not registered", id)
 	}
 	return ch, nil
 }

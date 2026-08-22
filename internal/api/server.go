@@ -1,4 +1,4 @@
-// Package api serves HTTP endpoints for the damgate spillway control desk.
+// Package api serves HTTP endpoints for the relayctl recloser control desk.
 package api
 
 import (
@@ -7,17 +7,17 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/lacsar712/damgate/internal/model"
+	"github.com/lacsar712/relayctl/internal/model"
 )
 
 type DamController interface {
-	Status() model.DamStatus
-	IngestLevel(sample model.LevelSample) error
-	RequestDischarge(cmd model.HoistCommand, flowCMS, headM float64) (model.HoistResult, error)
+	Status() model.PlantStatus
+	IngestLevel(sample model.CurrentSample) error
+	RequestDischarge(cmd model.BreakerCommand, flowCMS, headM float64) (model.BreakerResult, error)
 	EmergencyStop() error
 	ClearEmergencyStop() error
-	GateTransition(req model.GateTransitionRequest) (model.GateTransitionResult, error)
-	ReservoirSnapshot() model.ReservoirSnapshot
+	BreakerTransition(req model.BreakerTransitionRequest) (model.BreakerTransitionResult, error)
+	SetpointSnapshot() model.SetpointSnapshot
 	Alarms() []model.AlarmEvent
 	Telemetry(n int) []model.TelemetryPoint
 }
@@ -39,11 +39,11 @@ func (s *Server) Handler() http.Handler { return s.mux }
 func (s *Server) routes() {
 	s.mux.HandleFunc("/v1/status", s.handleStatus)
 	s.mux.HandleFunc("/v1/level", s.handleLevel)
-	s.mux.HandleFunc("/v1/discharge", s.handleDischarge)
+	s.mux.HandleFunc("/v1/trip", s.handleDischarge)
 	s.mux.HandleFunc("/v1/estop", s.handleEStop)
 	s.mux.HandleFunc("/v1/estop/clear", s.handleEStopClear)
 	s.mux.HandleFunc("/v1/gate", s.handleGate)
-	s.mux.HandleFunc("/v1/reservoir", s.handleReservoir)
+	s.mux.HandleFunc("/v1/reservoir", s.handleSetpoint)
 	s.mux.HandleFunc("/v1/alarms", s.handleAlarms)
 	s.mux.HandleFunc("/v1/telemetry", s.handleTelemetry)
 	s.mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -68,7 +68,7 @@ func (s *Server) handleLevel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	var sample model.LevelSample
+	var sample model.CurrentSample
 	if err := json.NewDecoder(r.Body).Decode(&sample); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
@@ -89,7 +89,7 @@ func (s *Server) handleDischarge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Command model.HoistCommand `json:"command"`
+		Command model.BreakerCommand `json:"command"`
 		FlowCMS float64            `json:"flowCms"`
 		HeadM   float64            `json:"headM"`
 	}
@@ -140,12 +140,12 @@ func (s *Server) handleGate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	var req model.GateTransitionRequest
+	var req model.BreakerTransitionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	res, err := s.ctrl.GateTransition(req)
+	res, err := s.ctrl.BreakerTransition(req)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "result": res})
 		return
@@ -153,12 +153,12 @@ func (s *Server) handleGate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (s *Server) handleReservoir(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSetpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	writeJSON(w, http.StatusOK, s.ctrl.ReservoirSnapshot())
+	writeJSON(w, http.StatusOK, s.ctrl.SetpointSnapshot())
 }
 
 func (s *Server) handleAlarms(w http.ResponseWriter, r *http.Request) {

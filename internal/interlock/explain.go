@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/lacsar712/damgate/internal/model"
-	"github.com/lacsar712/damgate/internal/reservoir"
+	"github.com/lacsar712/relayctl/internal/model"
+	"github.com/lacsar712/relayctl/internal/bay"
 )
 
 func Explain(decision model.InterlockDecision) string {
@@ -41,13 +41,13 @@ func ClassifyIngest(err error) string {
 	if err == nil {
 		return ""
 	}
-	if errors.Is(err, reservoir.ErrStaleSample) {
+	if errors.Is(err, bay.ErrStaleSample) {
 		return "stale_sample"
 	}
-	if errors.Is(err, reservoir.ErrInvalidLevel) {
+	if errors.Is(err, bay.ErrInvalidLevel) {
 		return "invalid_level"
 	}
-	if errors.Is(err, reservoir.ErrUnknownBay) {
+	if errors.Is(err, bay.ErrUnknownBay) {
 		return "unknown_bay"
 	}
 	return "ingest_unknown"
